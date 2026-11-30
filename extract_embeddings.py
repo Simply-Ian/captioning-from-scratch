@@ -12,9 +12,9 @@ import sys
 def preprocess_caption(caption: str):
     erased_chars = ['\"', '\n']
     for c in erased_chars: caption = caption.replace(c, '')
-    return caption.replace('-', ' - ')
+    return caption.replace('-', ' - ').lower()
 
-def create_vectors_map(vec_fp: str, emb_size: int, required_tokens: set):
+def create_vectors_map(vec_fp: str, required_tokens: set):
     """
     Returns
     ----------------
@@ -22,21 +22,21 @@ def create_vectors_map(vec_fp: str, emb_size: int, required_tokens: set):
     """
     FILE = open(vec_fp, 'r')
     FILE.readline()
-    emb_mx = torch.empty((len(required_tokens), emb_size))
+    embeddings = []
     vocab = dict()
-    i = 0
+    token_idx = 0
     while True:
         line = FILE.readline()
         if line == '': break
         line_parts = line.split(' ')
-        token = line_parts[0]
+        token = line_parts[0].lower()
         if token not in required_tokens: continue
-        vocab[token] = i
-        emb = torch.tensor([float(i) for i in line_parts[1:]])
-        # pos = FILE.tell() - len(line)
-        emb_mx[i] = emb
-        i += 1
-    return vocab, emb_mx
+
+        vocab[token] = token_idx
+        embeddings.append(torch.tensor([float(i) for i in line_parts[1:]]))
+        token_idx += 1
+        required_tokens.remove(token) # Защита от токенов, отличающихся только заглавной/строчной буквой
+    return vocab, torch.stack(embeddings)
 
 captions_fp = sys.argv[1]
 vocab_fp, emb_fp = sys.argv[sys.argv.index('-o') + 1:]
@@ -48,11 +48,13 @@ with open(captions_fp, 'r') as FILE:
         caption = FILE.readline()
         if caption == '': break
         caption = preprocess_caption(caption[caption.index(',') + 1:])
-        tokens = caption.split(' ')
+        tokens = [i for i in caption.split(' ') if i]
         token_set |= set(tokens)
 
-vocab, emb_mx = create_vectors_map('wiki-news-300d-1M-subword.vec', 300, token_set)
+vocab, emb_mx = create_vectors_map('wiki-news-300d-1M-subword.vec', token_set.copy())
 
 with open(vocab_fp, 'w') as FILE:
     json.dump(vocab, FILE)
 torch.save(emb_mx, emb_fp)
+
+print(f'Extracted {len(token_set)} unique tokens from captions. Embeddings for {len(emb_mx)} of them found')
