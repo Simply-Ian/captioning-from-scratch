@@ -42,21 +42,21 @@ class MultiheadAttention(torch.nn.Module):
         вектора ключей и значений
         :return: батч последовательностей эмбеддингов (B, L, D'), где D' - размерность выходного эмбеддинга
         """
-        _, length, dim = q_source.shape
+        length = q_source.shape[1]
 
         queries = self.Q_weights(q_source) # B x L x (D*heads_num)
         queries = self._rebatch_by_heads(queries) # heads_num x B x L x D
         keys = self.K_weights(kv_source)
         keys = self._rebatch_by_heads(keys)
 
-        logits = torch.matmul(queries, keys.transpose(-1, -2)) / dim**0.5
+        logits = torch.matmul(queries, keys.transpose(-1, -2)) / queries.shape[-2]**0.5
         del keys, queries
 
         if self.causal:
             mask = torch.triu(torch.ones((length, length)) * -torch.inf, diagonal=1).to(logits.device, logits.dtype).requires_grad_(False)
             logits += mask
             del mask
-        weights = torch.nn.functional.softmax(logits, dim=-2) # heads x B x L x L
+        weights = torch.nn.functional.softmax(logits, dim=-1) # heads x B x L x L
         del logits
 
         values = self.V_weights(kv_source)

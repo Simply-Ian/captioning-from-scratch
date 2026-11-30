@@ -25,7 +25,7 @@ class DecoderBlock(BlockWithHead):
         :param encoder_out: выход энкодера. B x L x E
         """
         x = self.in_layer_norm(x)
-        x = self.in_layer_attn(x, x)
+        x = x + self.in_layer_attn(x, x)
         x = x + self.cross_attn(x, self.cross_layer_norm(encoder_out))
         del encoder_out
         return x + self.ffn_block(x)
@@ -46,7 +46,7 @@ class TransformerDecoder(torch.nn.Module):
             torch.nn.Linear(emb_size, vocabulary_size),
             torch.nn.Softmax(dim=-1)
         )
-        self.position_embeddings = self.__create_pe(emb_size, max_seq_len)
+        self.position_embeddings = torch.nn.parameter.Buffer(self.__create_pe(emb_size, max_seq_len))
 
     def __create_pe(self, emb_size, max_seq_len):
         return torch.stack([
@@ -65,15 +65,13 @@ class TransformerDecoder(torch.nn.Module):
         :encoder_out: B x L x cross_emb_size
         """
         x = prev_tokens
-        x = x + self.get_position_embedding(x.shape, encoder_out.device, encoder_out.dtype)
+        x = x + self.get_position_embedding(x.shape)
         for block in self.blocks: 
             x = block(x, encoder_out)
         return self.head(x)
 
     @torch.no_grad()
-    def get_position_embedding(self, x_shape: tuple[int, int, int], device, dtype):
-        if self.position_embeddings.device != device or self.position_embeddings.dtype != dtype:
-            self.position_embeddings = self.position_embeddings.to(device, dtype)
+    def get_position_embedding(self, x_shape: tuple[int, int, int]):
         seq_len = x_shape[1]
         if seq_len <= self.position_embeddings.shape[0]: return self.position_embeddings[:seq_len]
 
