@@ -1,9 +1,4 @@
-from unittest import main
-import sys
 import torch
-
-sys.path.append('../')
-
 from modules import EncoderBlock, TransformerEncoder
 from BackwardTestCase import BackwardTestCase
 
@@ -38,7 +33,3 @@ class TestTransformerEncoder(BackwardTestCase):
         self.assertTrue(torch.isfinite(result).all())
 
         self._assertNonZeroGradients(encoder, x)
-
-
-if __name__ == '__main__':
-    main()

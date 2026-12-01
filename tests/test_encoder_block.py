@@ -1,9 +1,5 @@
-from unittest import TestCase, main
-import sys
+from unittest import TestCase
 import torch
-
-modules_dir = '../'
-sys.path.append(modules_dir)
 
 from modules import EncoderBlock
 

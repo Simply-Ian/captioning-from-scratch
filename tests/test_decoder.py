@@ -1,8 +1,5 @@
 from unittest import main
-import sys
 import torch
-
-sys.path.append('../')
 
 from modules import DecoderBlock, TransformerDecoder
 from BackwardTestCase import BackwardTestCase
@@ -13,10 +10,6 @@ class TestTransformerDecoder(BackwardTestCase):
     __unittest_skip__ = False
 
     def test_forward_and_gradients(self):
-        """
-        Энкодерный выход имитируется случайным тензором. Его размерность и длина
-        отличаются от размерности и длины последовательности предыдущих токенов.
-        """
         emb_size = 13
         kq_emb_size = 7
         cross_emb_size = 11
@@ -34,7 +27,7 @@ class TestTransformerDecoder(BackwardTestCase):
             ],
             emb_size,
             vocab_size,
-            prev_seq_len
+            prev_seq_len # Позиционные эмбеддинги для новых токенов генерируются на ходу
         )
 
         prev_tokens = torch.rand((batch_size, prev_seq_len, emb_size))
