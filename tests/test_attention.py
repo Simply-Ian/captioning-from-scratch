@@ -5,13 +5,6 @@ from modules import MultiheadAttention
 
 # Не проверяет градиенты, т. к. это делают тесты энкодера / декодера
 class AttentionTestCase(TestCase):
-    """
-    * self-attention с равными размерностями
-    * self-attention с меньшей размерностью ключей и значений
-    * self-attention с меньшим размером выхода
-    * masked self-attention
-    * cross-attention с другой размерностью инъекции и другой длиной инъектированной последовательности
-    """
 
     def test_self_attention(self):
         """
@@ -115,6 +108,42 @@ class AttentionTestCase(TestCase):
         cross_tokens = torch.randn((batch_size, cross_seq_len, cross_emb_size))
         result = mha(prev_tokens, cross_tokens)
 
+        self.assertEqual(result.shape, (batch_size, seq_len, out_emb_size))
+        self.assertGreater(result.mean().abs().item(), 1e-6)
+        self.assertTrue(torch.isfinite(result).all())
+
+    def test_padding_mask(self):
+        """
+        causal attention с padding-маской.
+        """
+        in_emb_size = 23
+        kq_emb_size = 11
+        v_emb_size = 7
+        out_emb_size = 5
+        heads_num = 3
+    
+        mha = MultiheadAttention(
+            in_emb_size,
+            kq_emb_size,
+            v_emb_size,
+            out_emb_size,
+            heads_num,
+            cross_emb_size=in_emb_size,
+            causal=False
+        )
+        mha.requires_grad_(False)
+    
+        seq_len = 3
+        batch_size = 2
+
+        padding_mask = torch.tensor([
+            [True, False, False],
+            [True, True, False]
+        ])
+    
+        prev_tokens = torch.randn((batch_size, seq_len, in_emb_size))
+        result = mha(prev_tokens, prev_tokens, padding_mask)
+    
         self.assertEqual(result.shape, (batch_size, seq_len, out_emb_size))
         self.assertGreater(result.mean().abs().item(), 1e-6)
         self.assertTrue(torch.isfinite(result).all())

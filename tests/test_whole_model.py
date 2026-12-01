@@ -46,8 +46,10 @@ class TestCaptioningModel(BackwardTestCase):
         batch_size = 5
         seq_len = 7
         image = torch.rand((batch_size, 3, IMAGE_SIDE, IMAGE_SIDE))
-        prev_tokens = torch.rand((batch_size, seq_len, self.config.WORD_EMBEDDING_SIZE))
-        expected_output_size = len(self.vocabulary) + len(self.model.special_embeddings)
+        prev_tokens = torch.randint(0, len(self.vocabulary), (batch_size, seq_len))
+        prev_tokens[:, 0] = len(self.vocabulary) + CaptioningModel.BOS_TOKEN_OFFSET
+        prev_tokens[..., -1, -1] = CaptioningModel.PAD_ENCODING
+        expected_output_size = len(self.vocabulary) + len(self.model.special_tokens)
 
         result = self.model(image, prev_tokens)
         self.assertEqual(result.shape, (batch_size, seq_len, expected_output_size))

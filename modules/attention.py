@@ -34,12 +34,13 @@ class MultiheadAttention(torch.nn.Module):
         self.final_linear = torch.nn.Linear(v_emb_size * heads_num, out_emb_size, bias=False)
         torch.nn.init.kaiming_normal_(self.final_linear.weight)
 
-    def forward(self, q_source: torch.Tensor, kv_source: torch.Tensor):
+    def forward(self, q_source: torch.Tensor, kv_source: torch.Tensor, padding_mask=None):
         """
         :param q_source: батч последовательноcтей токенов (B, L, D), где L - длина последовательности, D - размерность входного эмбеддинга. Из этих токенов будут сгенерированы
         вектора запросов
         :param kv_source: батч последовательноcтей токенов (B, L, D), где L - длина последовательности, D - размерность входного эмбеддинга. Из этих токенов будут сгенерированы
         вектора ключей и значений
+        :param applied_mask: булева маска размерности B x L. Токены, помеченные 0, не участвуют в работе механизма внимания
         :return: батч последовательностей эмбеддингов (B, L, D'), где D' - размерность выходного эмбеддинга
         """
         length = q_source.shape[1]
@@ -56,6 +57,14 @@ class MultiheadAttention(torch.nn.Module):
             mask = torch.triu(torch.ones((length, length)) * -torch.inf, diagonal=1).to(logits.device, logits.dtype).requires_grad_(False)
             logits += mask
             del mask
+        if padding_mask is not None:
+            mask = torch.matmul(
+                padding_mask.unsqueeze(dim=-1).to(logits.device, logits.dtype), 
+                padding_mask.unsqueeze(dim=-2).to(logits.device, logits.dtype)
+            ).requires_grad_(False)
+            logits += mask * -1e-6
+            del mask
+
         weights = torch.nn.functional.softmax(logits, dim=-1) # heads x B x L x L
         del logits
 

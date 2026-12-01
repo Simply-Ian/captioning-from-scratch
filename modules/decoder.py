@@ -19,13 +19,13 @@ class DecoderBlock(BlockWithHead):
         self.cross_layer_norm = torch.nn.LayerNorm(cross_emb_size)
         self.cross_attn = MultiheadAttention(emb_size, kq_emb_size, emb_size, emb_size, heads_num, cross_emb_size=cross_emb_size)
 
-    def forward(self, x, encoder_out):
+    def forward(self, x, encoder_out, padding_mask=None):
         """
         :param x: эмбеддинги предыдущих токенов. B x Lw x Ew
         :param encoder_out: выход энкодера. B x L x E
         """
         x = self.in_layer_norm(x)
-        x = x + self.in_layer_attn(x, x)
+        x = x + self.in_layer_attn(x, x, padding_mask)
         x = x + self.cross_attn(x, self.cross_layer_norm(encoder_out))
         del encoder_out
         return x + self.ffn_block(x)
@@ -59,7 +59,7 @@ class TransformerDecoder(torch.nn.Module):
         idx_range = torch.arange(0, emb_size).to(device)
         return torch.sin(pos / 10**(4 * (idx_range - idx_range%2) / emb_size) + (idx_range % 2)*torch.pi/2)
 
-    def forward(self, prev_tokens, encoder_out):
+    def forward(self, prev_tokens, encoder_out, padding_mask=None):
         """
         :prev_tokens: B x Lw x emb_size
         :encoder_out: B x L x cross_emb_size
@@ -67,7 +67,7 @@ class TransformerDecoder(torch.nn.Module):
         x = prev_tokens
         x = x + self.get_position_embedding(x.shape)
         for block in self.blocks: 
-            x = block(x, encoder_out)
+            x = block(x, encoder_out, padding_mask)
         return self.head(x)
 
     @torch.no_grad()
