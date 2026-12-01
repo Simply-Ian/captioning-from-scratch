@@ -38,13 +38,14 @@ class CaptioningModel(torch.nn.Module):
         config.EMBEDDING_SIZE)
 
         self.decoder = TransformerDecoder([
-            DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 3, 2*config.EMBEDDING_SIZE),
-            DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 5, 2*config.EMBEDDING_SIZE),
-            DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 7, 2*config.EMBEDDING_SIZE)
-        ],
-        config.WORD_EMBEDDING_SIZE,
-        config.VOCABULARY_SIZE + len(self.special_embeddings), # Индексы специальных токенов - последние 3
-        config.LONGEST_DESCRIPTION_LEN)
+                DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 3, 2*config.EMBEDDING_SIZE),
+                DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 5, 2*config.EMBEDDING_SIZE),
+                DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 7, 2*config.EMBEDDING_SIZE)
+            ],
+            config.WORD_EMBEDDING_SIZE,
+            config.VOCABULARY_SIZE + len(self.special_embeddings), # Индексы специальных токенов - последние 3
+            config.LONGEST_DESCRIPTION_LEN
+        )
 
         self.embedding = torch.nn.Embedding.from_pretrained(embedding_mx, freeze=True)
 
@@ -97,7 +98,7 @@ class CaptioningModel(torch.nn.Module):
             self.bos_emb
         ]
         token_decoded = ''
-        while token_decoded != self.config.eos_token and (max_length_words is None or len(decoded_words) <= max_length_words):
+        while token_decoded != self.config.eos_token and (max_length_words is None or len(decoded_words) < max_length_words):
             previous_tokens_embs_tensor = torch.cat(previous_tokens_embeddings).unsqueeze(dim=0) # pyright: ignore[reportArgumentType] # 1 x L x Ew
             token_emb, token_decoded = self.__predict_next_token(encoder_out, previous_tokens_embs_tensor)
             previous_tokens_embeddings.append(token_emb) # pyright: ignore[reportArgumentType]
