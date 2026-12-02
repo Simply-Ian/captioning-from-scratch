@@ -9,7 +9,7 @@ def collate_items(x: list[tuple[torch.Tensor, list[int]]], pad_encoding: int) ->
 
     Returns
     ----------------
-    Тензор изображений B x C x H x W, тензор описаний B x L x 1, где L - длина самой 
+    Тензор изображений B x C x H x W, тензор описаний B x L, где L - длина самой 
     длинной последовательности. Более короткие последовательности дополняются 
     pad_encoding до этой длины
     """
