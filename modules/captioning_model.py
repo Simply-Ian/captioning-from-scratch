@@ -26,9 +26,10 @@ class ExtendedEmbeddingWrapper(torch.nn.Embedding):
 
 # Последние четыре эмбеддинга (не в диапазоне индексов словаря) - специальные
 class CaptioningModel(torch.nn.Module):
-    PAD_ENCODING = -1
     PAD_TOKEN_OFFSET = 0
     BOS_TOKEN_OFFSET = 1
+    EOS_TOKEN_OFFSET = 2
+    UNK_TOKEN_OFFSET = 3
 
     def __init__(
         self,
@@ -80,18 +81,9 @@ class CaptioningModel(torch.nn.Module):
         x = self.__tokenize_fmap(x) # B x L x E
         encoder_out = self.encoder(x) # B x L x E
 
-        prev_embeddings, padding_mask = self._convert_idx_to_embeddings(prev_tokens)
+        padding_mask = (prev_tokens == self.config.VOCABULARY_SIZE + self.PAD_TOKEN_OFFSET)
+        prev_embeddings = self.embedding(prev_tokens)
         return self.decoder(prev_embeddings, encoder_out, padding_mask=padding_mask) # B x L x V
-
-    def _convert_idx_to_embeddings(self, token_indices: torch.Tensor):
-        """
-        Parameters
-        ---------------
-        token_indices: B x Lw
-        """
-        padding_mask = token_indices == self.PAD_ENCODING
-        token_indices[padding_mask] = self.config.VOCABULARY_SIZE + self.PAD_TOKEN_OFFSET
-        return self.embedding(token_indices), padding_mask
 
     def __tokenize_fmap(self, fmap: torch.Tensor) -> torch.Tensor:
         """
@@ -131,15 +123,16 @@ class CaptioningModel(torch.nn.Module):
 
         return ' '.join(decoded_words)
 
-    def __predict_next_token(self, encoder_out: torch.Tensor, previous_tokens: torch.Tensor) -> tuple[torch.Tensor, str]:
+    def __predict_next_token(self, encoder_out: torch.Tensor, prev_tokens: torch.Tensor) -> tuple[torch.Tensor, str]:
         """
         Предсказывает следующий токен из описания одной отдельно взятой картинки: получает распределение вероятностей от 
         декодера, жадно декодирует его в строку
         :param encoder_out: выход энкодера 1 x L x E
-        :param previous_tokens: предыдущие токены последовательности 1 x prev_len x Ew, где Ew - размерность текстового предобученного эмбеддинга
+        :param prev_tokens: предыдущие токены последовательности 1 x prev_len x Ew, где Ew - размерность текстового предобученного эмбеддинга
         :return: строковое представление и эмбеддинг следующего токена
         """
-        prev_embeddings, padding_mask = self._convert_idx_to_embeddings(previous_tokens)
+        padding_mask = (prev_tokens == self.config.VOCABULARY_SIZE + self.PAD_TOKEN_OFFSET)
+        prev_embeddings = self.embedding(prev_tokens)
         distribution = self.decoder(prev_embeddings, encoder_out, padding_mask=padding_mask)
         token_idx = distribution[0, -1].argmax()
         # Обработка специальных токенов
