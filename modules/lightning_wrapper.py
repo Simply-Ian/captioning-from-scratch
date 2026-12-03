@@ -1,7 +1,6 @@
-from typing import Any
-
 import torch
-from .captioning_model import CaptioningModel
+from .captioning_model import CaptioningModel, ExtendedEmbeddingWrapper
+from .encoder import TransformerEncoder
 
 import pytorch_lightning as pl
 
@@ -9,9 +8,13 @@ class LightningWrapper(pl.LightningModule):
 
     def __init__(
         self, 
-        model: torch.nn.Module, 
+        model: CaptioningModel, 
         vocabulary_len: int,
-        label_smoothing: float
+        label_smoothing: float,
+        lr: float,
+        weight_decay: float,
+        warmup_duration: int,
+        training_max_duration=300_000
     ):
         super().__init__()
         self.model = model
@@ -20,11 +23,22 @@ class LightningWrapper(pl.LightningModule):
             ignore_index=vocabulary_len + CaptioningModel.PAD_TOKEN_OFFSET
         )
         self.save_hyperparameters(ignore=['model', 'vocabulary_len'])
+
+        self.example_input_array = (
+            torch.empty((1, 3, 96, 96)),
+            torch.randint(0, vocabulary_len, (1, 30))
+        )
         # TODO: определить здесь метрики и считать их: в трейне - с усреднением по эпохе (и отсылать за эпоху)
+    
+    def forward(self, *args, **kwargs): return self.model(*args, **kwargs)
 
     def training_step(self, batch, batch_idx):
+        # TODO: отключить, если решу обучать эмбеддинг самостоятельно
+        self.model.embedding.weight.requires_grad_(False)
+
         # descriptions: B x Lw (tensor of indices)
         images, descriptions = batch
+        self.log('batch_size', images.shape[0], on_step=True, logger=True)
 
         # pred: B x Lw x V, где V - размерность словаря (со спец.токенами)
         pred: torch.Tensor = self.model(images, descriptions)
@@ -32,7 +46,7 @@ class LightningWrapper(pl.LightningModule):
         descriptions_no_bs = descriptions[:, 1: pred.shape[1]] # B x Lw'
         loss = self.loss(pred[:, :-1].transpose(-1, -2), descriptions_no_bs.long())
 
-        self.log('loss', loss, on_step=True)
+        self.log('loss', loss, on_step=True, logger=True)
         return loss
 
     def validation_step(self, batch, batch_idx):
@@ -45,9 +59,57 @@ class LightningWrapper(pl.LightningModule):
         descriptions_no_bs = descriptions[:, 1: pred.shape[1]] # B x Lw'
         loss = self.loss(pred[:, :-1].transpose(-1, -2), descriptions_no_bs.long())
     
-        self.log('val_loss', loss, on_epoch=True)
+        self.log('val_loss', loss, on_epoch=True, logger=True)
         # TODO: метрики, примеры вывода
     
-    def configure_optimizers(self):
-        # TODO: different optimizers for different groups
-        return torch.optim.AdamW(self.model.parameters(), weight_decay=0)
+    def configure_optimizers(self): # pyright: ignore[reportIncompatibleMethodOverride]
+        decay_parameters = set()
+        no_decay_parameters = set()
+
+        # веса линейных слоев: AdamW с weight decay
+        # bias-ы линейных слоев: Adam без decay
+        # обучаемые word embeddings трансформера: Adam без decay
+        # позиционные эмбеддинги энкодера: Adam без decay
+        # LayerNorm: Adam без decay
+
+        # ядра сверток (если буду дообучать основу): AdamW с decay (смещения, если они не отключены, и параметры swish - без decay)
+        for m in self.model.modules():
+            if isinstance(m, torch.nn.Linear):
+                decay_parameters.add(m.weight)
+                if m.bias is not None: no_decay_parameters.add(m.bias)
+            elif isinstance(m, torch.nn.LayerNorm): no_decay_parameters.update([m.weight, m.bias])
+            elif isinstance(m, ExtendedEmbeddingWrapper):
+                no_decay_parameters.add(m.additional_rows)
+            elif isinstance(m, TransformerEncoder):
+                no_decay_parameters.add(m.pos_embedding)
+            # elif m is not self.model: print(f"Encountered {m}")
+
+        training_max_duration = self.hparams.get('training_max_duration', 300_000)
+        warmup_duration = self.hparams.get('warmup_duration', 4000)
+        opt = torch.optim.AdamW(
+            [
+                {'params': list(decay_parameters), 'weight_decay': self.hparams.get('weight_decay', 0.001)},
+                {'params': list(no_decay_parameters), 'weight_decay': 0}
+            ], 
+            lr=self.hparams.get('lr', 0.001)
+        )
+        return {
+                'optimizer': opt, 
+                'lr_scheduler': {
+                    'scheduler': self.__create_scheduler(opt, warmup_duration, training_max_duration),
+                    'interval': 'step',
+                    'frequency': 1,
+                    'name': 'lr'
+                }
+            }
+
+    @staticmethod
+    def __create_scheduler(optimizer: torch.optim.Optimizer, warmup_duration: int, training_max_duration: int):
+        return torch.optim.lr_scheduler.SequentialLR(
+            optimizer,
+            [
+                torch.optim.lr_scheduler.LinearLR(optimizer, 1/warmup_duration**(1.5), 1, warmup_duration),
+                torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, training_max_duration, 1e-6)
+            ],
+            [warmup_duration]
+        )

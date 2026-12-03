@@ -8,10 +8,8 @@ class ExtendedEmbeddingWrapper(torch.nn.Embedding):
     def __init__(self, weight: torch.Tensor, additional_rows: int, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.weight = torch.nn.Parameter(weight)
-        self.requires_grad_(False)
         self.additional_rows = torch.nn.Parameter(torch.empty((additional_rows, self.embedding_dim)))
         torch.nn.init.kaiming_normal_(self.additional_rows)
-        self.additional_rows.requires_grad_(True)
 
     def forward(self, input: torch.Tensor) -> torch.Tensor:
         """
@@ -23,7 +21,7 @@ class ExtendedEmbeddingWrapper(torch.nn.Embedding):
         result[input >= self.num_embeddings] = self.additional_rows[input[input >= self.num_embeddings] - self.weight.shape[0]]
         result[input < self.num_embeddings] = super().forward(input[input < self.num_embeddings])
         return result
-
+    
 # Последние четыре эмбеддинга (не в диапазоне индексов словаря) - специальные
 class CaptioningModel(torch.nn.Module):
     PAD_TOKEN_OFFSET = 0
