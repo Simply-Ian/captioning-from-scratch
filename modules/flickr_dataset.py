@@ -17,7 +17,7 @@ class FlickrDataset(VisionDataset):
     its description at position ``N % 5``.
     """
 
-    CAPTIONS_PER_IMAGE = 5
+    CAPTIONS_PER_IMAGE = 5 # TODO
 
     def __init__(
         self,

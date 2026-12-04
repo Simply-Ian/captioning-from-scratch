@@ -1,4 +1,5 @@
 import torch
+from torch.optim.optimizer import Optimizer
 from .captioning_model import CaptioningModel, ExtendedEmbeddingWrapper
 from .encoder import TransformerEncoder
 
@@ -49,6 +50,23 @@ class LightningWrapper(pl.LightningModule):
 
         self.log('loss', loss, on_step=True, logger=True)
         return loss
+
+    def on_before_optimizer_step(self, optimizer: Optimizer):
+        super().on_before_optimizer_step(optimizer)
+        gradient_norms = [i.grad.norm() for i in self.model.parameters() if i.requires_grad]
+        hist, bin_borders = torch.histogram(torch.tensor(gradient_norms), bins=20)
+        mean_points = ((bin_borders[1:] + bin_borders[:-1]) / 2).tolist()
+        bin_labels = [str(i) for i in mean_points]
+        self.logger.report_histogram(
+            title=f'Gradients norm',
+            series='Gradients norm',
+            values=hist.reshape((1, -1)),
+            iteration=self.global_step,
+            labels='Gradients norm',
+            xlabels=bin_labels,
+            xaxis='Mean norm',
+            yaxis='Dencity'
+        )
 
     def validation_step(self, batch, batch_idx):
         # descriptions: B x Lw (tensor of indices)

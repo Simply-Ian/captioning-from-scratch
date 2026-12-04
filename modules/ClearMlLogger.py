@@ -36,6 +36,10 @@ class ClearMlLogger(Logger):
         logger = self.task.get_logger()
         logger.report_image(title, series, step, image=image.detach().cpu().permute([1, 2, 0]).numpy())
 
+    def report_histogram(self, *args, **kwargs):
+        logger = self.task.get_logger()
+        logger.report_histogram(*args, **kwargs)
+
     @rank_zero_only
     def save(self):
         # Optional. Any code necessary to save logger data goes here
