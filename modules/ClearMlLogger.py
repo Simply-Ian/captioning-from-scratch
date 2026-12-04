@@ -34,7 +34,7 @@ class ClearMlLogger(Logger):
     @rank_zero_only
     def log_image(self, image: torch.Tensor, title, series, step: int):
         logger = self.task.get_logger()
-        logger.report_image(title, series, step, image=image.detach().permute([1, 2, 0]).numpy())
+        logger.report_image(title, series, step, image=image.detach().cpu().permute([1, 2, 0]).numpy())
 
     @rank_zero_only
     def save(self):

@@ -17,6 +17,7 @@ class ExtendedEmbeddingWrapper(torch.nn.Embedding):
         -------------------
         input: тензор B x Lw, каждый элемент батча - последовательность индексов токенов в словаре
         """
+        input = input.cuda()
         is_special = input >= self.num_embeddings
         base_input = input.clamp(max=self.num_embeddings - 1)
         extra_input = (input - self.num_embeddings).clamp(min=0, max=self.additional_rows.shape[0] - 1)
