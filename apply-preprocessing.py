@@ -25,4 +25,4 @@ pipeline = v2.Compose([
 image_path = sys.argv[1]
 image = decode_image(image_path)
 image = pipeline(image)
-write_jpeg(image, image_path)
+write_jpeg(image, image_path + '.jpg')
