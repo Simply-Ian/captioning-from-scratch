@@ -17,10 +17,12 @@ class ExtendedEmbeddingWrapper(torch.nn.Embedding):
         -------------------
         input: тензор B x Lw, каждый элемент батча - последовательность индексов токенов в словаре
         """
-        result = torch.empty((input.shape[0], input.shape[1], self.embedding_dim))
-        result[input >= self.num_embeddings] = self.additional_rows[input[input >= self.num_embeddings] - self.weight.shape[0]]
-        result[input < self.num_embeddings] = super().forward(input[input < self.num_embeddings])
-        return result
+        is_special = input >= self.num_embeddings
+        base_input = input.clamp(max=self.num_embeddings - 1)
+        extra_input = (input - self.num_embeddings).clamp(min=0, max=self.additional_rows.shape[0] - 1)
+        base = super().forward(base_input)
+        extra = self.additional_rows[extra_input]
+        return torch.where(is_special.unsqueeze(-1), extra, base)
     
 # Последние четыре эмбеддинга (не в диапазоне индексов словаря) - специальные
 class CaptioningModel(torch.nn.Module):
@@ -133,11 +135,15 @@ class CaptioningModel(torch.nn.Module):
         prev_embeddings = self.embedding(prev_tokens)
         distribution = self.decoder(prev_embeddings, encoder_out, padding_mask=padding_mask)
         token_idx = distribution[0, -1].argmax()
+        token_decoded = self.decode_token_index(token_idx)
+        # 1 x Ew, str
+        return token_idx, token_decoded
+
+    def decode_token_index(self, token_idx: int) -> str:
         # Обработка специальных токенов
         if token_idx > self.config.VOCABULARY_SIZE - 1: 
             spec_token_idx = token_idx - self.config.VOCABULARY_SIZE
-            return token_idx, self.special_tokens[spec_token_idx]
+            return self.special_tokens[spec_token_idx]
 
         token_decoded = self.back_vocabulary[token_idx]
-        # 1 x Ew, str
-        return token_idx, token_decoded
+        return token_decoded

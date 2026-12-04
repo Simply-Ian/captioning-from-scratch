@@ -8,3 +8,4 @@ vocab.json
 *__pycache__
 session
 dataset*
+checkpoints

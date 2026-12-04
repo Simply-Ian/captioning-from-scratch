@@ -10,6 +10,7 @@ class LightningWrapper(pl.LightningModule):
         self, 
         model: CaptioningModel, 
         vocabulary_len: int,
+        report_sample_freq: int,
         label_smoothing: float,
         lr: float,
         weight_decay: float,
@@ -22,7 +23,7 @@ class LightningWrapper(pl.LightningModule):
             label_smoothing=label_smoothing,
             ignore_index=vocabulary_len + CaptioningModel.PAD_TOKEN_OFFSET
         )
-        self.save_hyperparameters(ignore=['model', 'vocabulary_len'])
+        self.save_hyperparameters(ignore=['model', 'vocabulary_len', 'report_sample_freq'])
 
         self.example_input_array = (
             torch.empty((1, 3, 96, 96)),
@@ -60,7 +61,28 @@ class LightningWrapper(pl.LightningModule):
         loss = self.loss(pred[:, :-1].transpose(-1, -2), descriptions_no_bs.long())
     
         self.log('val_loss', loss, on_epoch=True, logger=True)
+        if batch_idx % self.hparams.get('report_sample_freq', 1) == 0:
+            caption = self.model.predict_caption(images[0].unsqueeze(dim=0), 2*len(pred[0]))
+            self.logger.log_image(images[0], 'Prediction sample', f'Predicted: {caption}\n'+ # type: ignore
+                                  f'GT: {self.__decode_tokens(descriptions[0].unsqueeze(dim=0))[0]}', self.global_step)
         # TODO: метрики, примеры вывода
+    
+    def __decode_tokens(self, token_indices: torch.Tensor) -> list[str]:
+        """
+        Parameters
+        ---------------
+        token_indices: tensor of token indices (B x Lw)
+
+        Returns
+        ---------------
+        List of decoded strings. len(result) = B. Each string is composed of decoded tokens separated with whitespaces
+        """
+        result = []
+        for batch in token_indices:
+            cur_tokens = []
+            for token_idx in batch: cur_tokens.append(self.model.decode_token_index(token_idx.item())) # pyright: ignore[reportArgumentType]
+            result.append(' '.join(cur_tokens))
+        return result
     
     def configure_optimizers(self): # pyright: ignore[reportIncompatibleMethodOverride]
         decay_parameters = set()
