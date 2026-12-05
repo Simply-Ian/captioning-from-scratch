@@ -1,5 +1,6 @@
 import torch
 from torch.optim.optimizer import Optimizer
+from torchmetrics.text.rouge import ROUGEScore
 from .captioning_model import CaptioningModel, ExtendedEmbeddingWrapper
 from .encoder import TransformerEncoder
 
@@ -24,13 +25,14 @@ class LightningWrapper(pl.LightningModule):
             label_smoothing=label_smoothing,
             ignore_index=vocabulary_len + CaptioningModel.PAD_TOKEN_OFFSET
         )
-        self.save_hyperparameters(ignore=['model', 'vocabulary_len', 'report_sample_freq'])
+        self.save_hyperparameters(ignore=['model', 'vocabulary_len'])
 
         self.example_input_array = (
             torch.empty((1, 3, 96, 96)),
             torch.randint(0, vocabulary_len, (1, 30))
         )
-        # TODO: определить здесь метрики и считать их: в трейне - с усреднением по эпохе (и отсылать за эпоху)
+
+        self.rougeL = ROUGEScore(rouge_keys=('rougeL'))
     
     def forward(self, *args, **kwargs): return self.model(*args, **kwargs)
 
@@ -49,15 +51,22 @@ class LightningWrapper(pl.LightningModule):
         loss = self.loss(pred[:, :-1].transpose(-1, -2), descriptions_no_bs.long())
 
         self.log('loss', loss, on_step=True, logger=True)
+
+        self.rougeL.update(self.__decode_probas(pred), self.__decode_tokens(descriptions_no_bs))
+
         return loss
+
+    def on_train_epoch_end(self):
+        self.log('rougeL', self.rougeL.compute()['rougeL_fmeasure'])
+        self.rougeL.reset()
 
     def on_before_optimizer_step(self, optimizer: Optimizer):
         super().on_before_optimizer_step(optimizer)
-        gradient_norms = [i.grad.norm() for i in self.model.parameters() if i.requires_grad]
+        gradient_norms = [i.grad.norm() for i in self.model.parameters() if i.requires_grad] # pyright: ignore[reportOptionalMemberAccess]
         hist, bin_borders = torch.histogram(torch.tensor(gradient_norms), bins=20)
         mean_points = ((bin_borders[1:] + bin_borders[:-1]) / 2).tolist()
         bin_labels = [str(i) for i in mean_points]
-        self.logger.report_histogram(
+        self.logger.report_histogram( # type: ignore
             title=f'Gradients norm',
             series='Gradients norm',
             values=hist.reshape((1, -1)),
@@ -83,7 +92,24 @@ class LightningWrapper(pl.LightningModule):
             caption = self.model.predict_caption(images[0].unsqueeze(dim=0), 2*len(pred[0]))
             self.logger.log_image(images[0], 'Prediction sample', f'Predicted: {caption}\n'+ # type: ignore
                                   f'GT: {self.__decode_tokens(descriptions[0].unsqueeze(dim=0))[0]}', self.global_step)
-        # TODO: метрики, примеры вывода
+    
+        self.rougeL.update(self.__decode_probas(pred), self.__decode_tokens(descriptions_no_bs))
+
+    def on_validation_epoch_end(self) -> None:
+        self.log('val_rougeL', self.rougeL.compute()['rougeL_fmeasure'])
+        self.rougeL.reset()
+    
+    def __decode_probas(self, token_probas: torch.Tensor) -> list[str]:
+        """
+        Parameters
+        ---------------
+        token_indices: tensor of token probabilities (B x Lw x V)
+    
+        Returns
+        ---------------
+        List of decoded strings. len(result) = B. Each string is composed of decoded tokens separated with whitespaces
+        """
+        return self.__decode_tokens(token_probas.argmax(dim=-1))
     
     def __decode_tokens(self, token_indices: torch.Tensor) -> list[str]:
         """
