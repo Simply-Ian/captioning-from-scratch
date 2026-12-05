@@ -14,12 +14,6 @@ class EncoderBlock(BlockWithHead):
         super().__init__(emb_size, ffn_intermed_dim)
         self.in_layer_norm = torch.nn.LayerNorm(emb_size)
         self.attn = MultiheadAttention(emb_size, kq_emb_size, emb_size, emb_size, heads_num)
-        self.ffn_block = torch.nn.Sequential(
-            torch.nn.LayerNorm(emb_size),
-            torch.nn.Linear(emb_size, ffn_intermed_dim, bias=False),
-            torch.nn.GELU(),
-            torch.nn.Linear(ffn_intermed_dim, emb_size)
-        )
 
     def forward(self, x):
         """

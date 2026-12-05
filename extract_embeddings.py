@@ -44,9 +44,9 @@ with open(captions_fp, 'r') as FILE:
     while True:
         caption = FILE.readline()
         if caption == '': break
+        caption = caption[caption.index(',') + 1:]
         caption = preprocess_caption(caption)
         tokens = tokenize(caption)
-        tokens = [i for i in caption.split(' ') if i]
         for t in tokens: token_freq[t] = token_freq.get(t, 0) + 1
 
 frequent_tokens = [i for i in token_freq.items() if i[1] > threshold*len(token_freq)]

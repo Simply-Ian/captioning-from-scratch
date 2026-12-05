@@ -148,7 +148,8 @@ class LightningWrapper(pl.LightningModule):
                 no_decay_parameters.add(m.additional_rows)
             elif isinstance(m, TransformerEncoder):
                 no_decay_parameters.add(m.pos_embedding)
-            # elif m is not self.model: print(f"Encountered {m}")
+            elif m is not self.model: 
+                print(f"Encountered {m.__class__}")
 
         training_max_duration = self.hparams.get('training_max_duration', 300_000)
         warmup_duration = self.hparams.get('warmup_duration', 4000)

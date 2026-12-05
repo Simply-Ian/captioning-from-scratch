@@ -10,3 +10,5 @@ class BlockWithHead(torch.nn.Module):
             torch.nn.GELU(),
             torch.nn.Linear(ffn_intermed_dim, emb_size, bias=False)
         )
+        torch.nn.init.kaiming_normal_(self.ffn_block[1].weight)
+        torch.nn.init.kaiming_normal_(self.ffn_block[3].weight)

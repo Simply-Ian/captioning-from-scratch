@@ -46,6 +46,7 @@ class TransformerDecoder(torch.nn.Module):
             torch.nn.Linear(emb_size, vocabulary_size),
             torch.nn.Softmax(dim=-1)
         )
+        torch.nn.init.kaiming_normal_(self.head[1].weight)
         self.position_embeddings = torch.nn.parameter.Buffer(self.__create_pe(emb_size, max_seq_len))
 
     def __create_pe(self, emb_size, max_seq_len):
