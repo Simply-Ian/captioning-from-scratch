@@ -23,16 +23,16 @@ class MultiheadAttention(torch.nn.Module):
         self.Q_weights = torch.nn.Linear(in_emb_size, kq_emb_size*heads_num, bias=False)
         self.K_weights = torch.nn.Linear(cross_emb_size if cross_emb_size is not None else in_emb_size, kq_emb_size*heads_num, bias=False)
         self.V_weights = torch.nn.Linear(cross_emb_size if cross_emb_size is not None else in_emb_size, v_emb_size*heads_num, bias=False)
-        torch.nn.init.kaiming_normal_(self.Q_weights.weight)
-        torch.nn.init.kaiming_normal_(self.K_weights.weight)
-        torch.nn.init.kaiming_normal_(self.V_weights.weight)
+        torch.nn.init.kaiming_normal_(self.Q_weights.weight, nonlinearity='relu', mode='fan_out')
+        torch.nn.init.kaiming_normal_(self.K_weights.weight, nonlinearity='relu', mode='fan_out')
+        torch.nn.init.kaiming_normal_(self.V_weights.weight, nonlinearity='relu', mode='fan_out')
 
         self.heads_num = heads_num
         self.causal = causal
         self.out_emb_size = out_emb_size
 
         self.final_linear = torch.nn.Linear(v_emb_size * heads_num, out_emb_size, bias=False)
-        torch.nn.init.kaiming_normal_(self.final_linear.weight)
+        torch.nn.init.kaiming_normal_(self.final_linear.weight, nonlinearity='relu', mode='fan_out')
 
     def forward(self, q_source: torch.Tensor, kv_source: torch.Tensor, padding_mask=None):
         """

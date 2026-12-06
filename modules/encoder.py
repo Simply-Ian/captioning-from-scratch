@@ -30,6 +30,7 @@ class TransformerEncoder(torch.nn.Module):
         self.blocks = torch.nn.Sequential(
             *stages
         )
+        self.in_norm = torch.nn.LayerNorm(emb_size)
         """
         Позиционное кодирование:
         * Изображение режется на патчи, и последовательность патчей подается в энкодер
@@ -48,5 +49,5 @@ class TransformerEncoder(torch.nn.Module):
         """
         :param x: батч последовательноcтей токенов (B, L, D), где L - длина последовательности, D - размерность входного эмбеддинга.
         """
-        x = x + self.pos_embedding[:, :x.shape[1]]
+        x = self.in_norm(x) + self.pos_embedding[:, :x.shape[1]]
         return self.blocks(x)

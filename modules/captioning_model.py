@@ -9,7 +9,7 @@ class ExtendedEmbeddingWrapper(torch.nn.Embedding):
         super().__init__(*args, **kwargs)
         self.weight = torch.nn.Parameter(weight)
         self.additional_rows = torch.nn.Parameter(torch.empty((additional_rows, self.embedding_dim)))
-        torch.nn.init.kaiming_normal_(self.additional_rows)
+        torch.nn.init.kaiming_normal_(self.additional_rows, nonlinearity='relu', mode='fan_out')
 
     def forward(self, input: torch.Tensor) -> torch.Tensor:
         """
@@ -59,6 +59,7 @@ class CaptioningModel(torch.nn.Module):
                 DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 7, 2*config.EMBEDDING_SIZE)
             ],
             config.WORD_EMBEDDING_SIZE,
+            config.EMBEDDING_SIZE,
             embedding_mx.shape[0] + len(self.special_tokens), # Индексы специальных токенов - последние 3
             config.LONGEST_DESCRIPTION_LEN
         )

@@ -35,7 +35,8 @@ class TransformerDecoder(torch.nn.Module):
     def __init__(
         self, 
         stages: list[DecoderBlock], 
-        emb_size: int, # Размерность токенов генерируемой последовательности
+        emb_size: int, # Размерность эмбеддингов генерируемой последовательности
+        encoder_emb_size: int, # Размерность эмбеддингов на выходе энкодера (инъектируемой последовательности)
         vocabulary_size: int, 
         max_seq_len: int
     ):
@@ -46,8 +47,10 @@ class TransformerDecoder(torch.nn.Module):
             torch.nn.Linear(emb_size, vocabulary_size),
             torch.nn.Softmax(dim=-1)
         )
-        torch.nn.init.kaiming_normal_(self.head[1].weight)
+        torch.nn.init.kaiming_normal_(self.head[1].weight, nonlinearity='relu', mode='fan_out') # pyright: ignore[reportArgumentType]
         self.position_embeddings = torch.nn.parameter.Buffer(self.__create_pe(emb_size, max_seq_len))
+        self.pos_emb_norm = torch.nn.LayerNorm(emb_size)
+        self.encoder_out_norm = torch.nn.LayerNorm(encoder_emb_size)
 
     def __create_pe(self, emb_size, max_seq_len):
         return torch.stack([
@@ -65,8 +68,9 @@ class TransformerDecoder(torch.nn.Module):
         :prev_tokens: B x Lw x emb_size
         :encoder_out: B x L x cross_emb_size
         """
+        encoder_out = self.encoder_out_norm(encoder_out)
         x = prev_tokens
-        x = x + self.get_position_embedding(x.shape)
+        x = x + self.pos_emb_norm(self.get_position_embedding(x.shape))
         for block in self.blocks: 
             x = block(x, encoder_out, padding_mask)
         return self.head(x)

@@ -26,6 +26,7 @@ class TestTransformerDecoder(BackwardTestCase):
                 DecoderBlock(emb_size, kq_emb_size, cross_emb_size, 5, ffn_intermed_dim)
             ],
             emb_size,
+            cross_emb_size,
             vocab_size,
             prev_seq_len # Позиционные эмбеддинги для новых токенов генерируются на ходу
         )

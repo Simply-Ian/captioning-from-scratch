@@ -22,19 +22,21 @@ class LightningWrapper(pl.LightningModule):
         super().__init__()
         self.model = model
         self.loss = torch.nn.CrossEntropyLoss(
+            reduction='sum',
             label_smoothing=label_smoothing,
             ignore_index=vocabulary_len + CaptioningModel.PAD_TOKEN_OFFSET
         )
         self.save_hyperparameters(ignore=['model', 'vocabulary_len'])
 
         self.example_input_array = (
-            torch.empty((1, 3, 96, 96)),
+            torch.zeros((1, 3, 96, 96)),
             torch.randint(0, vocabulary_len, (1, 30))
         )
 
         self.rougeL = ROUGEScore(rouge_keys=('rougeL'))
     
-    def forward(self, *args, **kwargs): return self.model(*args, **kwargs)
+    def forward(self, images, descriptions): 
+        return self.model(images, descriptions)
 
     def training_step(self, batch, batch_idx):
         # TODO: отключить, если решу обучать эмбеддинг самостоятельно
@@ -45,7 +47,7 @@ class LightningWrapper(pl.LightningModule):
         self.log('batch_size', images.shape[0], on_step=True, logger=True)
 
         # pred: B x Lw x V, где V - размерность словаря (со спец.токенами)
-        pred: torch.Tensor = self.model(images, descriptions)
+        pred: torch.Tensor = self(images, descriptions)
 
         descriptions_no_bs = descriptions[:, 1: pred.shape[1]] # B x Lw'
         loss = self.loss(pred[:, :-1].transpose(-1, -2), descriptions_no_bs.long())
@@ -63,7 +65,7 @@ class LightningWrapper(pl.LightningModule):
     def on_before_optimizer_step(self, optimizer: Optimizer):
         super().on_before_optimizer_step(optimizer)
         gradient_norms = [i.grad.norm() for i in self.model.parameters() if i.requires_grad] # pyright: ignore[reportOptionalMemberAccess]
-        hist, bin_borders = torch.histogram(torch.tensor(gradient_norms), bins=20)
+        hist, bin_borders = torch.histogram(torch.tensor(gradient_norms), bins=10)
         mean_points = ((bin_borders[1:] + bin_borders[:-1]) / 2).tolist()
         bin_labels = [str(i) for i in mean_points]
         self.logger.report_histogram( # type: ignore
@@ -82,7 +84,7 @@ class LightningWrapper(pl.LightningModule):
         images, descriptions = batch
     
         # pred: B x Lw x V, где V - размерность словаря (со спец.токенами)
-        pred: torch.Tensor = self.model(images, descriptions)
+        pred: torch.Tensor = self(images, descriptions)
     
         descriptions_no_bs = descriptions[:, 1: pred.shape[1]] # B x Lw'
         loss = self.loss(pred[:, :-1].transpose(-1, -2), descriptions_no_bs.long())
@@ -124,7 +126,8 @@ class LightningWrapper(pl.LightningModule):
         result = []
         for batch in token_indices:
             cur_tokens = []
-            for token_idx in batch: cur_tokens.append(self.model.decode_token_index(token_idx.item())) # pyright: ignore[reportArgumentType]
+            for token_idx in batch: 
+                cur_tokens.append(self.model.decode_token_index(token_idx.item())) # pyright: ignore[reportArgumentType]
             result.append(' '.join(cur_tokens))
         return result
     
@@ -148,8 +151,6 @@ class LightningWrapper(pl.LightningModule):
                 no_decay_parameters.add(m.additional_rows)
             elif isinstance(m, TransformerEncoder):
                 no_decay_parameters.add(m.pos_embedding)
-            elif m is not self.model: 
-                print(f"Encountered {m.__class__}")
 
         training_max_duration = self.hparams.get('training_max_duration', 300_000)
         warmup_duration = self.hparams.get('warmup_duration', 4000)
