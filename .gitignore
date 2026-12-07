@@ -10,3 +10,5 @@ session
 dataset*
 checkpoints
 .ipynb_checkpoints
+demo
+backup.ckpt

@@ -46,22 +46,26 @@ class CaptioningModel(torch.nn.Module):
         self.special_tokens = ['<PAD>', config.bos_token, config.eos_token, config.unk_token]
 
         self.encoder = TransformerEncoder([
-            EncoderBlock(config.EMBEDDING_SIZE, config.KQ_SIZE, 3, 2*config.EMBEDDING_SIZE),
-            EncoderBlock(config.EMBEDDING_SIZE, config.KQ_SIZE, 5, 2*config.EMBEDDING_SIZE),
-            EncoderBlock(config.EMBEDDING_SIZE, config.KQ_SIZE, 7, 2*config.EMBEDDING_SIZE)
+            EncoderBlock(config.EMBEDDING_SIZE, config.KQ_SIZE, 5, 2*config.EMBEDDING_SIZE, config.DROPOUT_RATE),
+            EncoderBlock(config.EMBEDDING_SIZE, config.KQ_SIZE, 5, 2*config.EMBEDDING_SIZE, config.DROPOUT_RATE),
+            EncoderBlock(config.EMBEDDING_SIZE, config.KQ_SIZE, 5, 2*config.EMBEDDING_SIZE, config.DROPOUT_RATE),
+            EncoderBlock(config.EMBEDDING_SIZE, config.KQ_SIZE, 5, 2*config.EMBEDDING_SIZE, config.DROPOUT_RATE)
         ],
         config.PATCHES_NUM,
-        config.EMBEDDING_SIZE)
+        config.EMBEDDING_SIZE, 
+        config.DROPOUT_RATE)
 
         self.decoder = TransformerDecoder([
-                DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 3, 2*config.EMBEDDING_SIZE),
-                DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 5, 2*config.EMBEDDING_SIZE),
-                DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 7, 2*config.EMBEDDING_SIZE)
+                DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 5, 2*config.EMBEDDING_SIZE, config.DROPOUT_RATE),
+                DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 5, 2*config.EMBEDDING_SIZE, config.DROPOUT_RATE),
+                DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 5, 2*config.EMBEDDING_SIZE, config.DROPOUT_RATE),
+                DecoderBlock(config.WORD_EMBEDDING_SIZE, config.KQ_SIZE, config.EMBEDDING_SIZE, 5, 2*config.EMBEDDING_SIZE, config.DROPOUT_RATE)
             ],
             config.WORD_EMBEDDING_SIZE,
             config.EMBEDDING_SIZE,
             self.known_tokens_number, # Индексы специальных токенов - последние 3
-            config.LONGEST_DESCRIPTION_LEN
+            config.LONGEST_DESCRIPTION_LEN, 
+            config.DROPOUT_RATE
         )
 
         self.embedding = ExtendedEmbeddingWrapper(embedding_mx, 4, config.VOCABULARY_SIZE, config.WORD_EMBEDDING_SIZE)

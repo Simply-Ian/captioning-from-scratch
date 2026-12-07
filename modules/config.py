@@ -14,6 +14,7 @@ class Config:
     VOCABULARY_SIZE: int
     # Длина самого длинного описания в обучающем датасете, токенов
     LONGEST_DESCRIPTION_LEN: int
+    DROPOUT_RATE: float
 
     eos_token = '<EOS>'
     bos_token = '<BOS>'

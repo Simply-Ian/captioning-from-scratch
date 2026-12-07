@@ -16,11 +16,12 @@ class TestTransformerEncoder(BackwardTestCase):
 
         encoder = TransformerEncoder(
             [
-                EncoderBlock(emb_size, kq_emb_size, 3, ffn_intermed_dim),
-                EncoderBlock(emb_size, kq_emb_size, 5, ffn_intermed_dim)
+                EncoderBlock(emb_size, kq_emb_size, 3, ffn_intermed_dim, 0.1),
+                EncoderBlock(emb_size, kq_emb_size, 5, ffn_intermed_dim, 0.1)
             ],
             seq_len,
-            emb_size
+            emb_size,
+            0.1
         )
 
         self.assertEqual(encoder.pos_embedding.shape, (1, seq_len, emb_size))

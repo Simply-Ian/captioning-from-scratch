@@ -32,7 +32,8 @@ class TestCaptioningModel(BackwardTestCase):
             WORD_EMBEDDING_SIZE=WORD_EMBEDDING_SIZE,
             KQ_SIZE=32,
             VOCABULARY_SIZE=len(cls.vocabulary),
-            LONGEST_DESCRIPTION_LEN = 20
+            LONGEST_DESCRIPTION_LEN = 20, 
+            DROPOUT_RATE=0.1
         )
 
     def setUp(self) -> None:

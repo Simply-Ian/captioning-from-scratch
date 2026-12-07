@@ -10,7 +10,8 @@ class DecoderBlock(BlockWithHead):
         kq_emb_size: int, 
         cross_emb_size: int, # Размер эмбеддингов, которые выдает энкодер
         heads_num: int, 
-        ffn_intermed_dim: int
+        ffn_intermed_dim: int,
+        dropout_rate: float
     ):
         super().__init__(emb_size, ffn_intermed_dim)
         self.in_layer_norm = torch.nn.LayerNorm(emb_size)
@@ -18,17 +19,21 @@ class DecoderBlock(BlockWithHead):
         
         self.cross_layer_norm = torch.nn.LayerNorm(cross_emb_size)
         self.cross_attn = MultiheadAttention(emb_size, kq_emb_size, emb_size, emb_size, heads_num, cross_emb_size=cross_emb_size)
+        self.dropout = torch.nn.Dropout(dropout_rate)
 
-    def forward(self, x, encoder_out, padding_mask=None):
+    def forward(self, x: torch.Tensor, encoder_out, padding_mask=None):
         """
         :param x: эмбеддинги предыдущих токенов. B x Lw x Ew
         :param encoder_out: выход энкодера. B x L x E
         """
-        x = self.in_layer_norm(x)
-        x = x + self.in_layer_attn(x, x, padding_mask)
+        normed_x = self.in_layer_norm(x)
+        x = x + self.in_layer_attn(normed_x, normed_x, padding_mask)
+        del normed_x
         x = x + self.cross_attn(x, self.cross_layer_norm(encoder_out))
         del encoder_out
-        return x + self.ffn_block(x)
+        result = self.ffn_block(x)
+        result = self.dropout(result)
+        return x + result
 
 class TransformerDecoder(torch.nn.Module):
 
@@ -38,7 +43,8 @@ class TransformerDecoder(torch.nn.Module):
         emb_size: int, # Размерность эмбеддингов генерируемой последовательности
         encoder_emb_size: int, # Размерность эмбеддингов на выходе энкодера (инъектируемой последовательности)
         vocabulary_size: int, 
-        max_seq_len: int
+        max_seq_len: int,
+        dropout_rate: float
     ):
         super().__init__()
         self.blocks = torch.nn.ModuleList(stages)
@@ -51,6 +57,7 @@ class TransformerDecoder(torch.nn.Module):
         self.position_embeddings = torch.nn.parameter.Buffer(self.__create_pe(emb_size, max_seq_len))
         self.pos_emb_norm = torch.nn.LayerNorm(emb_size)
         self.encoder_out_norm = torch.nn.LayerNorm(encoder_emb_size)
+        self.dropout = torch.nn.Dropout(dropout_rate)
 
     def __create_pe(self, emb_size, max_seq_len):
         return torch.stack([
@@ -70,7 +77,7 @@ class TransformerDecoder(torch.nn.Module):
         """
         encoder_out = self.encoder_out_norm(encoder_out)
         x = prev_tokens
-        x = x + self.pos_emb_norm(self.get_position_embedding(x.shape))
+        x = self.dropout(x + self.pos_emb_norm(self.get_position_embedding(x.shape)))
         for block in self.blocks: 
             x = block(x, encoder_out, padding_mask)
         return self.head(x)

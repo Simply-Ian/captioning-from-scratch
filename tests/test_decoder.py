@@ -22,13 +22,14 @@ class TestTransformerDecoder(BackwardTestCase):
 
         decoder = TransformerDecoder(
             [
-                DecoderBlock(emb_size, kq_emb_size, cross_emb_size, 3, ffn_intermed_dim),
-                DecoderBlock(emb_size, kq_emb_size, cross_emb_size, 5, ffn_intermed_dim)
+                DecoderBlock(emb_size, kq_emb_size, cross_emb_size, 3, ffn_intermed_dim, 0.1),
+                DecoderBlock(emb_size, kq_emb_size, cross_emb_size, 5, ffn_intermed_dim, 0.1)
             ],
             emb_size,
             cross_emb_size,
             vocab_size,
-            prev_seq_len # Позиционные эмбеддинги для новых токенов генерируются на ходу
+            prev_seq_len, # Позиционные эмбеддинги для новых токенов генерируются на ходу
+            0.1
         )
 
         prev_tokens = torch.rand((batch_size, prev_seq_len, emb_size))

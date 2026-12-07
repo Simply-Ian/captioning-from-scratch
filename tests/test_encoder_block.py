@@ -11,7 +11,7 @@ class TestEncoderBlock(TestCase):
         heads_num = 3
         seq_len = 7
         batch_size = 11
-        encoder_block = EncoderBlock(emb_size, kq_emb_size, heads_num, 4*emb_size).requires_grad_(False)
+        encoder_block = EncoderBlock(emb_size, kq_emb_size, heads_num, 4*emb_size, 0.1).requires_grad_(False)
 
         x = torch.rand((batch_size, seq_len, emb_size))
         result = encoder_block(x)
