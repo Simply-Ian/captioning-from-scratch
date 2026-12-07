@@ -38,11 +38,6 @@ class TestTransformerDecoder(BackwardTestCase):
         self.assertEqual(result.shape, (batch_size, prev_seq_len, vocab_size))
         self.assertTrue(torch.isfinite(result).all())
 
-        # Выход после softmax - распределение вероятностей по словарю
-        self.assertTrue(
-            torch.allclose(result.sum(dim=-1), torch.ones((batch_size, prev_seq_len)), atol=1e-5)
-        )
-
         self._assertNonZeroGradients(decoder, prev_tokens, encoder_out)
 
 

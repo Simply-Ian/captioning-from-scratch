@@ -60,7 +60,7 @@ class CaptioningModel(torch.nn.Module):
             ],
             config.WORD_EMBEDDING_SIZE,
             config.EMBEDDING_SIZE,
-            embedding_mx.shape[0] + len(self.special_tokens), # Индексы специальных токенов - последние 3
+            self.known_tokens_number, # Индексы специальных токенов - последние 3
             config.LONGEST_DESCRIPTION_LEN
         )
 
@@ -149,3 +149,7 @@ class CaptioningModel(torch.nn.Module):
 
         token_decoded = self.back_vocabulary[token_idx]
         return token_decoded
+
+    @property
+    def known_tokens_number(self):
+        return len(self.vocabulary) + len(self.special_tokens)

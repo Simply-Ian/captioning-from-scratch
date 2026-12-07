@@ -56,9 +56,6 @@ class TestCaptioningModel(BackwardTestCase):
         self.assertEqual(result.shape, (batch_size, seq_len, expected_output_size))
         self.assertGreater(result.abs().mean().item(), 1e-6)
         self.assertTrue(torch.isfinite(result).all())
-        self.assertTrue(
-            torch.allclose(result.sum(dim=-1), torch.ones((batch_size, seq_len)), atol=1e-5)
-        )
 
         self._assertNonZeroGradients(self.model, image, prev_tokens)
 

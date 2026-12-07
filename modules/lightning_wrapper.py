@@ -22,7 +22,7 @@ class LightningWrapper(pl.LightningModule):
         super().__init__()
         self.model = model
         self.loss = torch.nn.CrossEntropyLoss(
-            reduction='sum',
+            reduction='mean',
             label_smoothing=label_smoothing,
             ignore_index=vocabulary_len + CaptioningModel.PAD_TOKEN_OFFSET
         )
@@ -49,6 +49,7 @@ class LightningWrapper(pl.LightningModule):
         # pred: B x Lw x V, где V - размерность словаря (со спец.токенами)
         pred: torch.Tensor = self(images, descriptions)
 
+        # [:, 1: pred.shape[1]] - обрезка <BOS>
         descriptions_no_bs = descriptions[:, 1: pred.shape[1]] # B x Lw'
         loss = self.loss(pred[:, :-1].transpose(-1, -2), descriptions_no_bs.long())
 
@@ -152,14 +153,15 @@ class LightningWrapper(pl.LightningModule):
             elif isinstance(m, TransformerEncoder):
                 no_decay_parameters.add(m.pos_embedding)
 
-        training_max_duration = self.hparams.get('training_max_duration', 300_000)
-        warmup_duration = self.hparams.get('warmup_duration', 4000)
+        training_max_duration = self.hparams.get('training_max_duration', 30_000)
+        warmup_duration = self.hparams.get('warmup_duration', 0)
         opt = torch.optim.AdamW(
             [
                 {'params': list(decay_parameters), 'weight_decay': self.hparams.get('weight_decay', 0.001)},
                 {'params': list(no_decay_parameters), 'weight_decay': 0}
             ], 
-            lr=self.hparams.get('lr', 0.001)
+            lr=self.hparams.get('lr', 0.001),
+            betas=(0.9, 0.98)
         )
         return {
                 'optimizer': opt, 
@@ -176,7 +178,7 @@ class LightningWrapper(pl.LightningModule):
         return torch.optim.lr_scheduler.SequentialLR(
             optimizer,
             [
-                torch.optim.lr_scheduler.LinearLR(optimizer, 1/warmup_duration**(1.5), 1, warmup_duration),
+                torch.optim.lr_scheduler.LinearLR(optimizer, 1e-4, 1, warmup_duration),
                 torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, training_max_duration, 1e-6)
             ],
             [warmup_duration]

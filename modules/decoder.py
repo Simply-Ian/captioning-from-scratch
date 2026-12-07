@@ -45,7 +45,7 @@ class TransformerDecoder(torch.nn.Module):
         self.head = torch.nn.Sequential(
             torch.nn.LayerNorm(emb_size),
             torch.nn.Linear(emb_size, vocabulary_size),
-            torch.nn.Softmax(dim=-1)
+            # torch.nn.Softmax(dim=-1)
         )
         torch.nn.init.kaiming_normal_(self.head[1].weight, nonlinearity='relu', mode='fan_out') # pyright: ignore[reportArgumentType]
         self.position_embeddings = torch.nn.parameter.Buffer(self.__create_pe(emb_size, max_seq_len))
