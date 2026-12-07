@@ -17,7 +17,7 @@ class LightningWrapper(pl.LightningModule):
         lr: float,
         weight_decay: float,
         warmup_duration: int,
-        training_max_duration=300_000
+        training_max_duration_steps=300_000
     ):
         super().__init__()
         self.model = model
