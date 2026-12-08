@@ -8,3 +8,4 @@ from .flickr_dataset import FlickrDataset
 from .text_utils import *
 from .lightning_wrapper import LightningWrapper
 from .ClearMlLogger import ClearMlLogger
+from .meteor_metric import Meteor

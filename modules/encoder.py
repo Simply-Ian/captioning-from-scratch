@@ -52,5 +52,6 @@ class TransformerEncoder(torch.nn.Module):
         """
         :param x: батч последовательноcтей токенов (B, L, D), где L - длина последовательности, D - размерность входного эмбеддинга.
         """
-        x = self.dropout(x + self.pos_emb_norm(self.pos_embedding[:, :x.shape[1]]))
+        x = self.pos_embedding[:, :x.shape[1]] + self.pos_emb_norm(x)
+        x = self.dropout(x)
         return self.blocks(x)

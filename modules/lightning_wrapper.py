@@ -3,6 +3,7 @@ from torch.optim.optimizer import Optimizer
 from torchmetrics.text.rouge import ROUGEScore
 from .captioning_model import CaptioningModel, ExtendedEmbeddingWrapper
 from .encoder import TransformerEncoder
+from .meteor_metric import Meteor
 
 import pytorch_lightning as pl
 
@@ -34,6 +35,7 @@ class LightningWrapper(pl.LightningModule):
         )
 
         self.rougeL = ROUGEScore(rouge_keys=('rougeL'))
+        self.meteor = Meteor()
     
     def forward(self, images, descriptions): 
         return self.model(images, descriptions)
@@ -55,7 +57,7 @@ class LightningWrapper(pl.LightningModule):
 
         self.log('loss', loss, on_step=True, logger=True)
 
-        self.rougeL.update(self.__decode_probas(pred), self.__decode_tokens(descriptions_no_bs))
+        self.rougeL.update(self.__decode_logits(pred), self.__decode_tokens(descriptions_no_bs))
 
         return loss
 
@@ -86,23 +88,28 @@ class LightningWrapper(pl.LightningModule):
     
         # pred: B x Lw x V, где V - размерность словаря (со спец.токенами)
         pred: torch.Tensor = self(images, descriptions)
-    
-        descriptions_no_bs = descriptions[:, 1: pred.shape[1]] # B x Lw'
-        loss = self.loss(pred[:, :-1].transpose(-1, -2), descriptions_no_bs.long())
+        pred_no_eos = pred[:, :-1]
+        gt_captions_no_bos = descriptions[:, 1: pred.shape[1]] # B x Lw'
+        loss = self.loss(pred_no_eos.transpose(-1, -2), gt_captions_no_bos.long())
     
         self.log('val_loss', loss, on_epoch=True, logger=True)
+
+        decoded_gt_captions_no_bos = self.__decode_tokens(gt_captions_no_bos)
+        decoded_predictions_no_eos = self.__decode_logits(pred_no_eos)
+        self.meteor.update(decoded_predictions_no_eos, decoded_gt_captions_no_bos)
+        self.rougeL.update(decoded_predictions_no_eos, decoded_gt_captions_no_bos)
+
         if batch_idx % self.hparams.get('report_sample_freq', 1) == 0:
             caption = self.model.predict_caption(images[0].unsqueeze(dim=0), 2*len(pred[0]))
             self.logger.log_image(images[0], 'Prediction sample', f'Predicted: {caption}\n'+ # type: ignore
-                                  f'GT: {self.__decode_tokens(descriptions[0].unsqueeze(dim=0))[0]}', self.global_step)
-    
-        self.rougeL.update(self.__decode_probas(pred), self.__decode_tokens(descriptions_no_bs))
+                                  f'GT: {decoded_gt_captions_no_bos[0]}', self.global_step)
 
     def on_validation_epoch_end(self) -> None:
-        self.log('val_rougeL', self.rougeL.compute()['rougeL_fmeasure'])
+        self.log('val_rougeL', self.rougeL.compute()['rougeL_fmeasure'], on_epoch=True)
+        self.log('val_meteor', self.meteor.compute(), on_epoch=True)
         self.rougeL.reset()
     
-    def __decode_probas(self, token_probas: torch.Tensor) -> list[str]:
+    def __decode_logits(self, token_probas: torch.Tensor) -> list[str]:
         """
         Parameters
         ---------------
