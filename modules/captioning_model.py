@@ -173,7 +173,7 @@ class CaptioningModel(torch.nn.Module):
         Тензор размерности 1 x 1 x H' x W', где H' x W' - размер карты признаков на выходе сверточной основы
         """
         fmap = self.backbone(image) # B x H' x W' x C'
-        fmap.requires_grad_(True)
+        fmap.requires_grad_(True).retain_grad()
         vis_tokens = self.__tokenize_fmap(fmap) # B x L x E
         encoder_out = self.encoder(vis_tokens) # B x L x E
 
