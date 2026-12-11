@@ -12,3 +12,6 @@ checkpoints
 .ipynb_checkpoints
 demo
 backup.ckpt
+image_examples
+sublimation_dataset
+*.jpeg

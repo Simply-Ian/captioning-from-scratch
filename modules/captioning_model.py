@@ -157,3 +157,48 @@ class CaptioningModel(torch.nn.Module):
     @property
     def known_tokens_number(self):
         return len(self.vocabulary) + len(self.special_tokens)
+
+    def create_gradcam(self, image: torch.Tensor, token_indices: list[int]):
+        """
+        Возвращает тепловую карту важности патчей изображения для указанных токенов в сгенерированном описании
+        
+        Параметры:
+        -------------------
+        image: 1 x C x H x W
+        token_indices: Индексы объясняемых токенов в сгенерированном предложении. Список не обязан быть
+        отсортирован
+
+        Возвращает:
+        -------------------
+        Тензор размерности 1 x 1 x H' x W', где H' x W' - размер карты признаков на выходе сверточной основы
+        """
+        fmap = self.backbone(image) # B x H' x W' x C'
+        fmap.requires_grad_(True)
+        vis_tokens = self.__tokenize_fmap(fmap) # B x L x E
+        encoder_out = self.encoder(vis_tokens) # B x L x E
+
+        previous_tokens_idx = [
+            torch.tensor(self.config.VOCABULARY_SIZE + self.BOS_TOKEN_OFFSET)
+        ]
+        token_distributions = torch.empty((len(token_indices), self.known_tokens_number))
+        last_record_pos = -1
+        for i in range(max(token_indices) + 1):
+            previous_tokens_idx_tensor = torch.tensor(previous_tokens_idx).unsqueeze(dim=0) # pyright: ignore[reportArgumentType] # 1 x L x Ew
+            prev_embeddings = self.embedding(previous_tokens_idx_tensor)
+            distr = self.decoder(prev_embeddings, encoder_out, padding_mask=torch.ones_like(previous_tokens_idx_tensor))
+
+            previous_tokens_idx.append(distr[0, -1].argmax()) # pyright: ignore[reportArgumentType]
+
+            if i in token_indices: 
+                last_record_pos += 1
+                token_distributions[last_record_pos] = torch.nn.functional.softmax(distr[:, -1], dim=-1)
+
+        probas = torch.gather(token_distributions, dim=-1, index=token_distributions.argmax(dim=-1).unsqueeze(dim=1))
+        return self.__reduce_token_probabilities_to_heatmap(fmap, probas)
+
+    def __reduce_token_probabilities_to_heatmap(self, fmap: torch.Tensor, token_probas: torch.Tensor):
+        token_probas.prod().backward()
+        grad_map = fmap.grad
+        weights = torch.nn.functional.avg_pool2d(grad_map, grad_map.shape[-1])  # pyright: ignore[reportArgumentType]
+        overall_map = torch.nn.functional.conv2d(grad_map, weights) # type: ignore
+        return torch.nn.functional.relu(overall_map)

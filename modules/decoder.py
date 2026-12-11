@@ -25,6 +25,7 @@ class DecoderBlock(BlockWithHead):
         """
         :param x: эмбеддинги предыдущих токенов. B x Lw x Ew
         :param encoder_out: выход энкодера. B x L x E
+        :param padding_mask: булева маска размерности B x L. Токены, помеченные 0, не участвуют в работе механизма внимания
         """
         normed_x = self.in_layer_norm(x)
         x = x + self.in_layer_attn(normed_x, normed_x, padding_mask)
